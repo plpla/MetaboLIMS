@@ -1,0 +1,11 @@
+[project]
+name = "metabolims"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.8"
+dependencies = [
+    "dash>=3.2.0",
+    "pandas>=2.0.3",
+    "plotly>=6.3.0",
+]
