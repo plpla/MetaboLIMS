@@ -35,6 +35,7 @@ plate_uploader = dcc.Tab(
                                 options=[],
                                 placeholder="Choose or add a project",
                                 className="mb-3",
+                                searchable = False,
                                 clearable=False,
                             ),
                         ], width=6),
@@ -137,6 +138,7 @@ sample_list_creator = dcc.Tab(
                                 value="Exploris",
                                 clearable=False,
                                 className="mb-3",
+                                searchable=False
                             ),
                         ], width=3),
 
@@ -151,6 +153,7 @@ sample_list_creator = dcc.Tab(
                                 ],
                                 value="RPLC",
                                 clearable=False,
+                                searchable=False,
                                 className="mb-3",
                             ),
                         ], width=3),
@@ -166,6 +169,7 @@ sample_list_creator = dcc.Tab(
                                 ],
                                 value="Both",
                                 clearable=False,
+                                searchable=False,
                                 className="mb-3",
                             ),
                         ], width=3),
@@ -180,6 +184,7 @@ sample_list_creator = dcc.Tab(
                                 ],
                                 value="True",
                                 clearable=False,
+                                searchable=False,
                                 className="mb-3",
                             ),
                         ], width=3),
@@ -242,6 +247,7 @@ sample_finder = dcc.Tab(
                                 options=[],  # Filled dynamically from DB
                                 placeholder="Select project",
                                 clearable=True,
+                                searchable = False,
                             ),
                         ], width=4),
 
@@ -344,6 +350,78 @@ project_manager = dcc.Tab(
 )
 
 
+delete_plate_tab = dcc.Tab(
+    id="delete_plate_tab",
+    value="delete_plate_tab",
+    label="Delete Plate",
+    children=[
+        dbc.Container([
+            # --- Title ---
+            html.H3(
+                "⚠️ Delete a Plate Scheme",
+                className="mt-3 mb-4 text-danger",  # red Bootstrap text color
+                style={
+                    "fontWeight": "bold",
+                    "textAlign": "center",
+                    "borderBottom": "2px solid #dc3545",  # Bootstrap red
+                    "paddingBottom": "10px"
+                }
+            ),
+
+            # --- Main Card Container ---
+            dbc.Card([
+                dbc.CardBody([
+                    # --- Project Dropdown ---
+                    dbc.Row([
+                        dbc.Col([
+                            html.Label("Select Project:", className="fw-bold"),
+                            dcc.Dropdown(
+                                id="delete_project_dropdown",
+                                placeholder="Choose a project...",
+                                clearable=False,
+                                style={"marginBottom": "15px"}
+                            ),
+                        ], width=6),
+                    ], className="mb-3"),
+
+                    # --- Plate Dropdown ---
+                    dbc.Row([
+                        dbc.Col([
+                            html.Label("Select Plate Scheme to Delete:", className="fw-bold"),
+                            dcc.Dropdown(
+                                id="delete_plate_dropdown",
+                                placeholder="Choose a plate scheme...",
+                                clearable=False,
+                                style={"marginBottom": "15px"}
+                            ),
+                        ], width=6),
+                    ], className="mb-3"),
+
+                    html.Hr(),
+
+                    # --- Delete Button ---
+                    dbc.Row([
+                        dbc.Col([
+                            dbc.Button(
+                                "Delete Plate Scheme",
+                                id="delete_plate_btn",
+                                color="danger",
+                                className="me-2",
+                                n_clicks=0,
+                                style={"fontWeight": "bold", "width": "250px"}
+                            ),
+                        ], width="auto"),
+                    ], justify="center", className="mt-3"),
+
+                    # --- Feedback Area ---
+                    html.Div(id="delete_plate_feedback", className="mt-4"),
+                ])
+            ], className="shadow-sm p-3 mb-5 bg-light rounded", style={"maxWidth": "800px", "margin": "auto"}),
+        ], fluid=True)
+    ]
+)
+
+
 
 # Main layout.
 app.layout = html.Div([
@@ -356,7 +434,8 @@ app.layout = html.Div([
                     plate_uploader,
                     sample_list_creator,
                     sample_finder,
-                    project_manager
+                    project_manager,
+                    delete_plate_tab
                 ])
             ]),
             dbc.Col([
@@ -436,7 +515,7 @@ def upload_and_read_file(file_content, project):
     prevent_initial_call=True
 )
 def find_sample(n_clicks, barcode, project, plate):
-    db = DB_handler.DB_handler("Test_DB.sqlite")
+    db = DB_handler.DB_handler(DB_file)
     results = db.find_samples(barcode=barcode, project=project, plate_scheme_id=plate)
     if not results:
         return html.P("No matching samples found.", className="text-danger fw-semibold")
@@ -447,6 +526,7 @@ def find_sample(n_clicks, barcode, project, plate):
 
 @app.callback(
     [Output("project_dropdown", "options"),
+     Output("search_project_dropdown", "options"),
      Output("project_list_div", "children")],
     [Input("tabs_selector", "value"),
      Input("refresh_project_list", "n_clicks"),
@@ -455,7 +535,7 @@ def find_sample(n_clicks, barcode, project, plate):
 def update_project_lists(tab, refresh_clicks, add_clicks):
     ctx = callback_context
     if not ctx.triggered:
-        return no_update, no_update  # avoid running at startup
+        return no_update, no_update, no_update  # avoid running at startup
 
     try:
         db_handler = DB_handler.DB_handler(DB_file)
@@ -470,11 +550,11 @@ def update_project_lists(tab, refresh_clicks, add_clicks):
         else:
             project_list_html = html.P("No projects found in database.")
 
-        return dropdown_options, project_list_html
+        return dropdown_options, dropdown_options, project_list_html
 
     except Exception as e:
         error_msg = html.P(f"Error loading projects: {e}", style={"color": "red"})
-        return no_update, error_msg
+        return no_update, no_update, error_msg
 
 @app.callback(
     Output("sequence_download", "data"),
@@ -513,7 +593,7 @@ def generate_sequence(n_clicks, barcode, instrument, lc_mode, polarity, nist):
 
         # Generate sequence
         sc = SequenceCreator.SequenceCreator()
-        sc.load_plate_information(barcodes, positions, plate_id=plate_scheme_id)
+        sc.load_plate_information(barcodes, positions, plate_id=f"{project_id}-{plate_scheme_id}")
 
         if instrument in ["Exploris", "Fusion"]:
             sequence_content = sc.generate_sequence_thermo(
@@ -541,6 +621,67 @@ def generate_sequence(n_clicks, barcode, instrument, lc_mode, polarity, nist):
     except Exception as e:
         return dcc.send_string(f"Error generating sequence: {e}", "Error.txt")
 
+
+@app.callback(
+    Output("delete_project_dropdown", "options"),
+    Output("log", "value", allow_duplicate=True),
+    Input("tabs_selector", "value"),
+    prevent_initial_call=True
+)
+def populate_delete_projects(tab_value):
+    if tab_value != "delete_plate_tab":
+        return no_update, no_update
+    try:
+        db = DB_handler.DB_handler(DB_file)
+        projects = db.get_all_projects()
+        return [{"label": p, "value": p} for p in projects], no_update
+    except Exception as e:
+        return [], f"[ERROR] Unable to load projects: {e}"
+
+
+@app.callback(
+    Output("delete_plate_dropdown", "options"),
+    Output("log", "value", allow_duplicate=True),
+    Input("delete_project_dropdown", "value"),
+    prevent_initial_call=True
+)
+def update_plate_list(selected_project):
+    if not selected_project:
+        return [], no_update
+    try:
+        db = DB_handler.DB_handler(DB_file)
+        plate_schemes = db.get_plate_schemes_by_project(selected_project)
+        print(plate_schemes)
+        return [{"label": p, "value": p} for p in plate_schemes], no_update
+    except Exception as e:
+        return [], f"[ERROR] Unable to load plate schemes: {e}"
+    
+
+@app.callback(
+    Output("delete_plate_feedback", "children"),
+    Output("log", "value", allow_duplicate=True),
+    Input("delete_plate_btn", "n_clicks"),
+    State("delete_project_dropdown", "value"),
+    State("delete_plate_dropdown", "value"),
+    prevent_initial_call=True
+)
+def delete_plate_scheme(n_clicks, project_id, plate_scheme_id):
+    if not project_id or not plate_scheme_id:
+        return dbc.Alert("Please select both a project and a plate scheme.", color="warning"), no_update
+    
+    ctx = callback_context
+    if not ctx.triggered:
+        return no_update, no_update
+
+    try:
+        db = DB_handler.DB_handler(DB_file)
+        success = db.remove_plate_scheme(project_id, plate_scheme_id)
+        if success:
+            return no_update, f"Plate '{plate_scheme_id}' deleted successfully from project '{project_id}'."
+        else:
+            return dbc.Alert("Plate not found or could not be deleted.", color="warning"), "Plate not found"
+    except Exception as e:
+        return dbc.Alert(f"Error deleting plate: {str(e)}", color="danger"), f"Error deleting plate: {str(e)}"
 
 if __name__ == '__main__':
     webbrowser.open_new("http://127.0.0.1:8050")

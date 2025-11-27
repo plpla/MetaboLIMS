@@ -130,6 +130,31 @@ class DB_handler:
         cursor = self.conn.cursor()
         cursor.execute(sql)
         return [row[0] for row in cursor.fetchall()]
+    
+    def get_plate_schemes_by_project(self, project_id):
+        """
+        Retrieve all distinct plate_scheme_id values linked to a specific project.
+
+        Args:
+            project_id (str): The project identifier (e.g., 'PLCart').
+
+        Returns:
+            list: A list of plate_scheme_id strings (e.g., ['0001', '0002', '0003']).
+        """
+        try:
+            cursor = self.conn.cursor()
+            cursor.execute("""
+                SELECT DISTINCT plate_scheme_id
+                FROM PLATES_DESIGN
+                WHERE project_id = ?
+                ORDER BY plate_scheme_id ASC
+            """, (project_id,))
+            rows = cursor.fetchall()
+            return [r[0] for r in rows]
+        except Exception as e:
+            print(f"[DB ERROR] get_plate_schemes_by_project: {e}")
+            return []
+
 
     def get_injection_plates_bc(self, project_id, plate_scheme_id):
         sql = """
@@ -256,6 +281,53 @@ class DB_handler:
         except Exception as e:
             print(f"ERROR find_samples: {e}")
             return []
+        
+    def remove_plate_scheme(self, project_id, plate_scheme_id):
+        """
+        Removes a plate scheme and all related entries (samples, injection plates) from the database.
+
+        :param project_id: Project identifier (string)
+        :param plate_scheme_id: 4-character plate scheme ID (e.g., '0003')
+        :return: True if successful, False otherwise
+        """
+        try:
+            cursor = self.conn.cursor()
+
+            # Check if plate exists first
+            cursor.execute("""
+                SELECT 1 FROM PLATES_DESIGN 
+                WHERE project_id = ? AND plate_scheme_id = ?;
+            """, (project_id, plate_scheme_id))
+            exists = cursor.fetchone()
+            if not exists:
+                print(f"No plate found for project '{project_id}' with scheme '{plate_scheme_id}'")
+                return False
+
+            # Delete children first (foreign key protection)
+            cursor.execute("""
+                DELETE FROM SAMPLES 
+                WHERE project_id = ? AND plate_scheme_id = ?;
+            """, (project_id, plate_scheme_id))
+
+            cursor.execute("""
+                DELETE FROM INJECTION_PLATES 
+                WHERE project_id = ? AND plate_scheme_id = ?;
+            """, (project_id, plate_scheme_id))
+
+            # Then delete the plate design itself
+            cursor.execute("""
+                DELETE FROM PLATES_DESIGN 
+                WHERE project_id = ? AND plate_scheme_id = ?;
+            """, (project_id, plate_scheme_id))
+
+            self.conn.commit()
+            print(f"Plate scheme {plate_scheme_id} from project {project_id} successfully deleted.")
+            return True
+
+        except sqlite3.Error as e:
+            print(f"Error deleting plate scheme {plate_scheme_id}: {e}")
+            self.conn.rollback()
+            return False
 
 
 if __name__ == '__main__':
